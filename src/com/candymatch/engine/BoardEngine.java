@@ -2,13 +2,14 @@ package com.candymatch.engine;
 
 import com.candymatch.model.*;
 import com.candymatch.model.Models.*;
+import com.candymatch.util.JsonUtil;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Module 2: 8x8 Board & Match Processing Engine (Match 2/3/4/5, Striped Candies,
- * Color Bombs, Synthesis detection, Gravity, Refill, and Move Simulation).
+ * Color Bombs, Synthesis detection, Frosting blockers, Ingredients, Gravity, Refill, and Move Simulation).
  */
 public final class BoardEngine {
 
@@ -37,7 +38,11 @@ public final class BoardEngine {
     }
 
     public Tile mkTile(String type, String stripe) {
-        return new Tile(type, stripe, tileSeq.getAndIncrement());
+        return new Tile(type, stripe, tileSeq.getAndIncrement(), 0);
+    }
+
+    public Tile mkFrosting(int hp) {
+        return new Tile("frosting", null, tileSeq.getAndIncrement(), Math.max(1, hp));
     }
 
     public static Tile[][] cloneGrid(Tile[][] g) {
@@ -71,25 +76,101 @@ public final class BoardEngine {
     }
 
     public Tile[][] genBoard() {
-        for (int tries = 0; tries < 50; tries++) {
+        return genBoard(null, null);
+    }
+
+    public Tile[][] genBoard(LevelBlueprint bp, Deque<String> pendingIngredients) {
+        int[][] frosting = bp != null ? bp.frostingLayout() : null;
+        int[] dropCols = {2, 5, 1, 6, 3, 4};
+
+        for (int tries = 0; tries < 60; tries++) {
             Tile[][] g = new Tile[ROWS][COLS];
             for (int r = 0; r < ROWS; r++) {
                 for (int c = 0; c < COLS; c++) {
+                    if (frosting != null && frosting[r][c] > 0) {
+                        g[r][c] = mkFrosting(frosting[r][c]);
+                        continue;
+                    }
                     String t;
                     int guard = 0;
                     do {
                         t = randBase();
                         guard++;
-                    } while (guard < 20 && (
-                            (c >= 2 && g[r][c - 1].type().equals(t) && g[r][c - 2].type().equals(t)) ||
-                            (r >= 2 && g[r - 1][c].type().equals(t) && g[r - 2][c].type().equals(t))
+                    } while (guard < 25 && (
+                            (c >= 2 && sameMatchable(g[r][c - 1], t) && sameMatchable(g[r][c - 2], t)) ||
+                            (r >= 2 && sameMatchable(g[r - 1][c], t) && sameMatchable(g[r - 2][c], t))
                     ));
                     g[r][c] = mkTile(t);
                 }
             }
-            if (hasMoves(g)) return g;
+
+            // Place initial ingredients (up to 2) near the top rows
+            List<String> spawnedNow = new ArrayList<>();
+            if (pendingIngredients != null && !pendingIngredients.isEmpty()) {
+                int toPlace = Math.min(2, pendingIngredients.size());
+                Iterator<String> it = pendingIngredients.iterator();
+                int colIdx = 0;
+                for (int i = 0; i < toPlace && it.hasNext(); i++) {
+                    String ingType = it.next();
+                    int placedCol = -1;
+                    while (colIdx < dropCols.length) {
+                        int cc = dropCols[colIdx++];
+                        int rr = (i % 2 == 0) ? 0 : 1;
+                        if (g[rr][cc] != null && !g[rr][cc].isFrosting() && !g[rr][cc].isIngredient()) {
+                            g[rr][cc] = mkTile(ingType);
+                            placedCol = cc;
+                            break;
+                        }
+                    }
+                    if (placedCol >= 0) spawnedNow.add(ingType);
+                }
+            }
+
+            if (hasMoves(g)) {
+                if (pendingIngredients != null) {
+                    for (int i = 0; i < spawnedNow.size(); i++) {
+                        pendingIngredients.pollFirst();
+                    }
+                }
+                return g;
+            }
         }
         throw new IllegalStateException("Could not generate a playable board");
+    }
+
+    /**
+     * Reshuffle only movable candy tiles in-place while preserving frosting blockers and ingredients.
+     */
+    public void reshuffleInPlace(Tile[][] g) {
+        List<Pos> candySlots = new ArrayList<>();
+        for (int r = 0; r < ROWS; r++) {
+            for (int c = 0; c < COLS; c++) {
+                Tile x = g[r][c];
+                if (x == null || (!x.isFrosting() && !x.isIngredient())) {
+                    candySlots.add(new Pos(r, c));
+                }
+            }
+        }
+        for (int tries = 0; tries < 50; tries++) {
+            for (Pos p : candySlots) {
+                int r = p.r(), c = p.c();
+                String t;
+                int guard = 0;
+                do {
+                    t = randBase();
+                    guard++;
+                } while (guard < 20 && (
+                        (c >= 2 && sameMatchable(g[r][c - 1], t) && sameMatchable(g[r][c - 2], t)) ||
+                        (r >= 2 && sameMatchable(g[r - 1][c], t) && sameMatchable(g[r - 2][c], t))
+                ));
+                g[r][c] = mkTile(t);
+            }
+            if (hasMoves(g)) return;
+        }
+    }
+
+    private static boolean sameMatchable(Tile tile, String type) {
+        return tile != null && tile.isMatchable() && tile.type().equals(type);
     }
 
     public List<Run> findRuns(Tile[][] g, int minLen) {
@@ -100,8 +181,8 @@ public final class BoardEngine {
             while (c < COLS) {
                 Tile x = g[r][c];
                 int e = c;
-                if (x != null && !"bomb".equals(x.type())) {
-                    while (e + 1 < COLS && g[r][e + 1] != null && g[r][e + 1].type().equals(x.type())) {
+                if (x != null && x.isMatchable()) {
+                    while (e + 1 < COLS && sameMatchable(g[r][e + 1], x.type())) {
                         e++;
                     }
                     if (e - c + 1 >= minLen) {
@@ -119,8 +200,8 @@ public final class BoardEngine {
             while (r < ROWS) {
                 Tile x = g[r][c];
                 int e = r;
-                if (x != null && !"bomb".equals(x.type())) {
-                    while (e + 1 < ROWS && g[e + 1][c] != null && g[e + 1][c].type().equals(x.type())) {
+                if (x != null && x.isMatchable()) {
+                    while (e + 1 < ROWS && sameMatchable(g[e + 1][c], x.type())) {
                         e++;
                     }
                     if (e - r + 1 >= minLen) {
@@ -143,20 +224,34 @@ public final class BoardEngine {
         List<Spawn> spawns = new ArrayList<>();
         List<ClearEvent> events = new ArrayList<>();
         Set<String> types = new LinkedHashSet<>();
+        Set<Integer> frostingHits = new LinkedHashSet<>();
+        List<Map<String, Object>> beams = new ArrayList<>();
         int base = 0;
 
         if ("swap".equals(mode)) {
             Tile ta = g[a.r()][a.c()];
             Tile tb = g[b.r()][b.c()];
-            if ("bomb".equals(ta.type()) || "bomb".equals(tb.type())) {
+            if (ta == null || tb == null || ta.isFrosting() || tb.isFrosting()) {
+                return new ClearPlan(clear, spawns, events, types, 0, frostingHits, beams);
+            }
+            if (ta.isBomb() || tb.isBomb()) {
+                // Cannot combine Color Bomb with an indestructible ingredient
+                if (ta.isIngredient() || tb.isIngredient()) {
+                    return new ClearPlan(clear, spawns, events, types, 0, frostingHits, beams);
+                }
                 String target = null;
-                if (!"bomb".equals(ta.type())) target = ta.type();
-                else if (!"bomb".equals(tb.type())) target = tb.type();
+                if (!ta.isBomb()) target = ta.type();
+                else if (!tb.isBomb()) target = tb.type();
 
                 for (int r = 0; r < ROWS; r++) {
                     for (int c = 0; c < COLS; c++) {
                         Tile x = g[r][c];
-                        if (x != null && (target == null || x.type().equals(target))) {
+                        if (x == null || x.isIngredient()) continue;
+                        if (x.isFrosting()) {
+                            if (target == null) frostingHits.add(r * COLS + c);
+                            continue;
+                        }
+                        if (target == null || x.type().equals(target)) {
                             clear.add(r * COLS + c);
                         }
                     }
@@ -188,7 +283,7 @@ public final class BoardEngine {
                                 for (int i = 0; i < n; i++) {
                                     int rr = p.r() + ("v".equals(dir) ? s + i : 0);
                                     int cc = p.c() + ("h".equals(dir) ? s + i : 0);
-                                    if (!inBounds(rr, cc) || g[rr][cc] == null || "bomb".equals(g[rr][cc].type())) {
+                                    if (!inBounds(rr, cc) || g[rr][cc] == null || !g[rr][cc].isMatchable()) {
                                         valid = false;
                                         break;
                                     }
@@ -213,7 +308,7 @@ public final class BoardEngine {
                 if (!synthFired) {
                     Set<Integer> swKeys = Set.of(a.key(COLS), b.key(COLS));
                     List<Run> runs = new ArrayList<>();
-                    for (Run run : findRuns(g, 2)) {
+                    for (Run run : findRuns(g, 3)) {
                         for (Pos cell : run.cells()) {
                             if (swKeys.contains(cell.key(COLS))) {
                                 runs.add(run);
@@ -228,7 +323,7 @@ public final class BoardEngine {
             base += addRuns(findRuns(g, 3), null, clear, spawns, events, types);
         }
 
-        // Striped candies explode their line (chain reaction)
+        // Striped candies explode their line (chain reaction + damages frosting in line)
         Set<Integer> protect = new HashSet<>();
         for (Spawn sp : spawns) protect.add(sp.r() * COLS + sp.c());
 
@@ -240,6 +335,7 @@ public final class BoardEngine {
             int c = k % COLS;
             Tile x = g[r][c];
             if (x == null || x.stripe() == null || protect.contains(k)) continue;
+            beams.add(JsonUtil.mapOf("dir", x.stripe(), "index", "h".equals(x.stripe()) ? r : c));
             List<Integer> add = new ArrayList<>();
             if ("h".equals(x.stripe())) {
                 for (int i = 0; i < COLS; i++) add.add(r * COLS + i);
@@ -247,7 +343,13 @@ public final class BoardEngine {
                 for (int i = 0; i < ROWS; i++) add.add(i * COLS + c);
             }
             for (int kk : add) {
-                if (!seen.contains(kk) && g[kk / COLS][kk % COLS] != null) {
+                Tile t = g[kk / COLS][kk % COLS];
+                if (t == null || t.isIngredient()) continue;
+                if (t.isFrosting()) {
+                    frostingHits.add(kk);
+                    continue;
+                }
+                if (!seen.contains(kk)) {
                     seen.add(kk);
                     clear.add(kk);
                     queue.addLast(kk);
@@ -256,14 +358,27 @@ public final class BoardEngine {
             base += 20;
         }
 
+        // Adjacent frosting damage: any match/clear next to frosting chips 1 layer off it
+        int[][] dirs4 = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
         for (int k : clear) {
-            Tile x = g[k / COLS][k % COLS];
-            if (x != null) {
-                base += registry.getCandyPts(x.type());
+            int r = k / COLS, c = k % COLS;
+            for (int[] d : dirs4) {
+                int nr = r + d[0], nc = c + d[1];
+                if (inBounds(nr, nc) && g[nr][nc] != null && g[nr][nc].isFrosting()) {
+                    frostingHits.add(nr * COLS + nc);
+                }
             }
         }
 
-        return new ClearPlan(clear, spawns, events, types, base);
+        for (int k : clear) {
+            Tile x = g[k / COLS][k % COLS];
+            if (x != null && !x.isFrosting() && !x.isIngredient()) {
+                base += registry.getCandyPts(x.type());
+            }
+        }
+        base += frostingHits.size() * 40;
+
+        return new ClearPlan(clear, spawns, events, types, base, frostingHits, beams);
     }
 
     private int addRuns(
@@ -305,11 +420,31 @@ public final class BoardEngine {
         return bonus;
     }
 
-    /**
-     * Apply the plan: clear matched tiles, place spawned specials, drop tiles by gravity,
-     * and optionally refill empty top cells.
-     */
     public ApplyResult applyPlan(Tile[][] g, ClearPlan plan, boolean refill) {
+        return applyPlan(g, plan, refill, null, 2);
+    }
+
+    /**
+     * Apply the plan: damage frosting, clear matched tiles, place spawned specials,
+     * drop tiles around fixed frosting blockers, and refill open slots from the top.
+     */
+    public ApplyResult applyPlan(
+            Tile[][] g,
+            ClearPlan plan,
+            boolean refill,
+            Deque<String> pendingIngredients,
+            int maxActiveIngredients
+    ) {
+        for (int k : plan.frostingHits()) {
+            int r = k / COLS, c = k % COLS;
+            Tile f = g[r][c];
+            if (f != null && f.isFrosting()) {
+                f.setHp(f.hp() - 1);
+                if (f.hp() <= 0) {
+                    g[r][c] = null;
+                }
+            }
+        }
         for (int k : plan.clear()) {
             g[k / COLS][k % COLS] = null;
         }
@@ -318,35 +453,101 @@ public final class BoardEngine {
             g[sp.r()][sp.c()] = sp.tile();
             born.add(sp.r() * COLS + sp.c());
         }
+        int activeIng = countIngredients(g);
+        int[][] fall = applyGravityAndRefill(g, refill, born, pendingIngredients, activeIng, maxActiveIngredients);
+        return new ApplyResult(fall, born);
+    }
+
+    public int[][] applyGravityAndRefill(
+            Tile[][] g,
+            boolean refill,
+            Set<Integer> born,
+            Deque<String> pendingIngredients,
+            int activeIngredients,
+            int maxActiveIngredients
+    ) {
         int[][] fall = new int[ROWS][COLS];
+        int active = activeIngredients;
+
         for (int c = 0; c < COLS; c++) {
-            int w = ROWS - 1;
+            List<Integer> openRows = new ArrayList<>();
+            List<Tile> surviving = new ArrayList<>();
+            List<Integer> origRows = new ArrayList<>();
+
             for (int r = ROWS - 1; r >= 0; r--) {
-                if (g[r][c] != null) {
-                    if (r != w) {
-                        g[w][c] = g[r][c];
-                        g[r][c] = null;
-                        fall[w][c] = w - r;
-                        born.remove(r * COLS + c);
-                    }
-                    w--;
+                Tile x = g[r][c];
+                if (x != null && x.isFrosting()) continue; // frosting stays locked in place
+                openRows.add(r);
+                if (x != null) {
+                    surviving.add(x);
+                    origRows.add(r);
+                    g[r][c] = null;
                 }
             }
-            for (int r = w; r >= 0; r--) {
+
+            int idx = 0;
+            for (; idx < surviving.size(); idx++) {
+                int targetRow = openRows.get(idx);
+                int fromRow = origRows.get(idx);
+                g[targetRow][c] = surviving.get(idx);
+                if (targetRow != fromRow) {
+                    fall[targetRow][c] = targetRow - fromRow;
+                    if (born != null) born.remove(fromRow * COLS + c);
+                }
+            }
+
+            int emptyCount = openRows.size() - idx;
+            for (int k = idx; k < openRows.size(); k++) {
+                int targetRow = openRows.get(k);
                 if (refill) {
-                    g[r][c] = mkTile(randBase());
-                    fall[r][c] = w + 1;
+                    boolean spawnIng = pendingIngredients != null && !pendingIngredients.isEmpty()
+                            && active < maxActiveIngredients
+                            && k == openRows.size() - 1
+                            && c >= 1 && c <= 6;
+                    if (spawnIng) {
+                        g[targetRow][c] = mkTile(pendingIngredients.pollFirst());
+                        active++;
+                    } else {
+                        g[targetRow][c] = mkTile(randBase());
+                    }
+                    fall[targetRow][c] = Math.max(1, emptyCount);
                 }
             }
         }
-        return new ApplyResult(fall, born);
+        return fall;
+    }
+
+    /**
+     * Collect any ingredients that have reached the bottom exit row (row 7).
+     */
+    public List<Map<String, Object>> findBottomIngredients(Tile[][] g) {
+        List<Map<String, Object>> delivered = new ArrayList<>();
+        int r = ROWS - 1;
+        for (int c = 0; c < COLS; c++) {
+            Tile x = g[r][c];
+            if (x != null && x.isIngredient()) {
+                delivered.add(JsonUtil.mapOf("r", r, "c", c, "key", r * COLS + c, "type", x.type()));
+            }
+        }
+        return delivered;
+    }
+
+    private int countIngredients(Tile[][] g) {
+        int n = 0;
+        for (int r = 0; r < ROWS; r++) {
+            for (int c = 0; c < COLS; c++) {
+                if (g[r][c] != null && g[r][c].isIngredient()) n++;
+            }
+        }
+        return n;
     }
 
     public ClearPlan trySwap(Tile[][] g, Pos a, Pos b) {
         if (!inBounds(a.r(), a.c()) || !inBounds(b.r(), b.c())) return null;
         Tile ga = g[a.r()][a.c()];
         Tile gb = g[b.r()][b.c()];
-        if (ga == null || gb == null) return null;
+        if (ga == null || gb == null || ga.isFrosting() || gb.isFrosting()) return null;
+        if (ga.isIngredient() && gb.isIngredient()) return null;
         Tile[][] h = cloneGrid(g);
         h[a.r()][a.c()] = gb.copy();
         h[b.r()][b.c()] = ga.copy();
@@ -379,7 +580,8 @@ public final class BoardEngine {
     public MoveSimulation simulate(Tile[][] g, Pos a, Pos b) {
         Tile ga = g[a.r()][a.c()];
         Tile gb = g[b.r()][b.c()];
-        if (ga == null || gb == null) return null;
+        if (ga == null || gb == null || ga.isFrosting() || gb.isFrosting()) return null;
+        if (ga.isIngredient() && gb.isIngredient()) return null;
         Tile[][] h = cloneGrid(g);
         h[a.r()][a.c()] = gb.copy();
         h[b.r()][b.c()] = ga.copy();

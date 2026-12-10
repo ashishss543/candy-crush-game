@@ -60,13 +60,27 @@ public final class CandyMatchTest {
         assertTrue(board.hasMoves(g), "Generated board must have moves");
         assertEquals(0, board.findRuns(g, 3).size(), "Initial board must have no 3-in-a-row runs");
 
-        // Test Synthesis (red + red -> syn_ruby)
-        Tile[][] synGrid = blankGrid(board, "yellow", "orange");
+        // Test 2 identical candies do NOT burst (matches strictly start at 3)
+        Tile[][] no2Grid = blankGrid(board, "yellow", "orange");
+        no2Grid[0][0] = board.mkTile("blue");
+        no2Grid[0][1] = board.mkTile("green");
+        no2Grid[0][2] = board.mkTile("blue");
+        assertTrue(board.trySwap(no2Grid, new Pos(0, 0), new Pos(0, 1)) == null, "2 identical blue candies must NOT burst");
+
+        Tile[][] no2Red = blankGrid(board, "yellow", "green");
+        no2Red[0][0] = board.mkTile("red");
+        no2Red[0][1] = board.mkTile("blue");
+        no2Red[0][2] = board.mkTile("red");
+        assertTrue(board.trySwap(no2Red, new Pos(0, 0), new Pos(0, 1)) == null, "2 identical red candies must NOT burst");
+
+        // Test Synthesis (red + red + orange -> syn_ruby)
+        Tile[][] synGrid = blankGrid(board, "yellow", "green");
         synGrid[0][0] = board.mkTile("red");
-        synGrid[0][1] = board.mkTile("green");
+        synGrid[0][1] = board.mkTile("blue");
         synGrid[0][2] = board.mkTile("red");
+        synGrid[0][3] = board.mkTile("orange");
         ClearPlan synPlan = board.trySwap(synGrid, new Pos(0, 0), new Pos(0, 1));
-        assertTrue(synPlan != null, "Red+Red swap should trigger Ruby Candy synthesis");
+        assertTrue(synPlan != null, "Red+Red+Orange swap should trigger Ruby Candy synthesis");
         assertEquals("synth", synPlan.events().get(0).kind(), "Event kind should be synth");
         assertEquals("syn_ruby", synPlan.spawns().get(0).tile().type(), "Should spawn syn_ruby");
 
@@ -101,16 +115,56 @@ public final class CandyMatchTest {
         ClearPlan bPlan = board.trySwap(bGrid, new Pos(0, 0), new Pos(0, 1));
         assertTrue(bPlan != null && bPlan.clear().contains(5 * 8 + 5), "Bomb+Orange clears all orange tiles");
 
+        // Test Candy Crush Level Catalog (20 unique tasks)
+        assertEquals("Score", LevelCatalog.get(1).modeTag(), "Level 1 is Score");
+        assertEquals("Jelly", LevelCatalog.get(2).modeTag(), "Level 2 is Jelly");
+        assertEquals("Order", LevelCatalog.get(3).modeTag(), "Level 3 is Order");
+        assertEquals("Drop", LevelCatalog.get(4).modeTag(), "Level 4 is Ingredient Drop");
+        assertEquals("Frosting", LevelCatalog.get(5).modeTag(), "Level 5 is Frosting");
+        assertEquals("Mixed", LevelCatalog.get(20).modeTag(), "Level 20 is Mixed Finale");
+
+        // Test Frosting blocker cannot be swapped, but adjacent Match-3 chips/shatters it
+        Tile[][] frGrid = blankGrid(board, "yellow", "orange");
+        frGrid[3][2] = board.mkFrosting(2);
+        frGrid[1][3] = board.mkTile("blue");
+        frGrid[2][3] = board.mkTile("blue");
+        frGrid[3][3] = board.mkTile("green");
+        frGrid[3][4] = board.mkTile("blue");
+        assertTrue(board.trySwap(frGrid, new Pos(3, 2), new Pos(3, 3)) == null, "Frosting tile cannot be swapped");
+        ClearPlan frPlan = board.trySwap(frGrid, new Pos(3, 3), new Pos(3, 4));
+        assertTrue(frPlan != null && frPlan.frostingHits().contains(3 * 8 + 2), "Adjacent Match-3 damages frosting");
+        frGrid[3][3] = board.mkTile("blue");
+        frGrid[3][4] = board.mkTile("green");
+        board.applyPlan(frGrid, frPlan, true);
+        assertEquals(1, frGrid[3][2].hp(), "2-layer frosting chipped down to 1 layer");
+
+        // Test Ingredient drops to row 7 and gets collected on Match-3 beneath it
+        Tile[][] ingGrid = blankGrid(board, "yellow", "orange");
+        ingGrid[6][3] = board.mkTile("ing_cherry");
+        ingGrid[7][2] = board.mkTile("blue");
+        ingGrid[7][3] = board.mkTile("green");
+        ingGrid[7][4] = board.mkTile("blue");
+        ingGrid[7][5] = board.mkTile("blue");
+        ClearPlan ingPlan = board.trySwap(ingGrid, new Pos(7, 2), new Pos(7, 3));
+        assertTrue(ingPlan != null, "Clearing Match-3 under cherry should be valid");
+        ingGrid[7][2] = board.mkTile("green");
+        ingGrid[7][3] = board.mkTile("blue");
+        board.applyPlan(ingGrid, ingPlan, true);
+        assertEquals("ing_cherry", ingGrid[7][3].type(), "Cherry drops into bottom exit row 7");
+        assertEquals(1, board.findBottomIngredients(ingGrid).size(), "Bottom exit row detects delivered cherry");
+
         // 4. Worth Evaluator (Accept / Reject)
         WorthEvaluator worth = new WorthEvaluator(reg);
-        WorthResult goodF = worth.worthFormula("syn_test", "Sapphire Drop", List.of("blue", "blue"), 100, null);
-        assertTrue(goodF.ok(), "Balanced 2-candy formula should be ACCEPTED");
-        WorthResult opF = worth.worthFormula("syn_op", "Mega OP", List.of("blue", "blue"), 999, null);
+        WorthResult goodF = worth.worthFormula("syn_test", "Sapphire Drop", List.of("blue", "blue", "green"), 140, null);
+        assertTrue(goodF.ok(), "Balanced 3-candy formula should be ACCEPTED");
+        WorthResult same2F = worth.worthFormula("syn_same2", "Pair Blue", List.of("blue", "blue"), 100, null);
+        assertTrue(!same2F.ok(), "2 identical candies formula should be REJECTED");
+        WorthResult opF = worth.worthFormula("syn_op", "Mega OP", List.of("blue", "blue", "green"), 999, null);
         assertTrue(!opF.ok(), "Overpowered formula should be REJECTED");
-        WorthResult dupF = worth.worthFormula("syn_dup", "Another Ruby", List.of("red", "red"), 100, null);
+        WorthResult dupF = worth.worthFormula("syn_dup", "Another Ruby", List.of("red", "red", "orange"), 130, null);
         assertTrue(!dupF.ok(), "Duplicate ingredients formula should be REJECTED");
 
-        WorthResult goodR = worth.worthRule("Grape Pair Bonus", "match", 2, "points", 100, null);
+        WorthResult goodR = worth.worthRule("Grape Triple Bonus", "match", 3, "points", 150, null);
         assertTrue(goodR.ok(), "Balanced rule should be ACCEPTED");
         WorthResult opR = worth.worthRule("Too Many Moves", "match", 2, "moves", 5, null);
         assertTrue(!opR.ok(), "Rule granting >3 moves should be REJECTED");
@@ -167,13 +221,50 @@ public final class CandyMatchTest {
 
             // Add custom formula & verify persistence
             HttpResponse<String> fRes = postJson(client, baseUrl + "/api/formulas", JsonUtil.mapOf(
-                    "sessionId", sid, "name", "Sapphire Drop", "icon", "💎", "ing", List.of("blue", "blue"), "pts", 100));
+                    "sessionId", sid, "name", "Sapphire Drop", "icon", "💎", "ing", List.of("blue", "blue", "green"), "pts", 140));
             assertTrue(JsonUtil.asBool(JsonUtil.parseObject(fRes.body()).get("ok"), false), "Add valid custom formula succeeds");
 
             // Add custom rule
             HttpResponse<String> rRes = postJson(client, baseUrl + "/api/rules", JsonUtil.mapOf(
-                    "sessionId", sid, "name", "Grape Pair Bonus", "trigKind", "match", "trigCandy", "purple", "trigN", 2, "rewKind", "points", "rewVal", 100));
+                    "sessionId", sid, "name", "Grape Triple Bonus", "trigKind", "match", "trigCandy", "purple", "trigN", 3, "rewKind", "points", "rewVal", 150));
             assertTrue(JsonUtil.asBool(JsonUtil.parseObject(rRes.body()).get("ok"), false), "Add valid custom rule succeeds");
+
+            // Verify Level 2 (Jelly), Level 4 (Ingredient Drop), and Level 5 (Frosting) start cleanly via REST API
+            HttpResponse<String> lv2Res = postJson(client, baseUrl + "/api/game/start",
+                    JsonUtil.mapOf("name", "Tester", "mode", "PLAYER_ONLY", "level", 2));
+            assertEquals(200, lv2Res.statusCode(), "Start Level 2 Jelly -> 200");
+            Map<String, Object> lv2Sess = JsonUtil.asMap(JsonUtil.parseObject(lv2Res.body()).get("session"));
+            assertEquals("Jelly", lv2Sess.get("levelModeTag"), "Level 2 modeTag is Jelly");
+            assertEquals(1, JsonUtil.asList(lv2Sess.get("tasks")).size(), "Level 2 has 1 Jelly task");
+
+            HttpResponse<String> lv4Res = postJson(client, baseUrl + "/api/game/start",
+                    JsonUtil.mapOf("name", "Tester", "mode", "PLAYER_ONLY", "level", 4));
+            assertEquals(200, lv4Res.statusCode(), "Start Level 4 Drop -> 200");
+            Map<String, Object> lv4Sess = JsonUtil.asMap(JsonUtil.parseObject(lv4Res.body()).get("session"));
+            assertTrue(JsonUtil.asBool(lv4Sess.get("hasDropChutes"), false), "Level 4 enables bottom exit chutes");
+
+            HttpResponse<String> lv5Res = postJson(client, baseUrl + "/api/game/start",
+                    JsonUtil.mapOf("name", "Tester", "mode", "PLAYER_ONLY", "level", 5));
+            assertEquals(200, lv5Res.statusCode(), "Start Level 5 Frosting -> 200");
+            assertEquals("Frosting", JsonUtil.asMap(JsonUtil.parseObject(lv5Res.body()).get("session")).get("levelModeTag"), "Level 5 modeTag is Frosting");
+
+            // Community Leaderboard (80 Tamil & Telugu players incl. Asish, Arya, Bersin, Thirukarthikeyan) & Ratings API
+            HttpResponse<String> commRes = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/community")).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, commRes.statusCode(), "GET /api/community -> 200");
+            Map<String, Object> commObj = JsonUtil.parseObject(commRes.body());
+            assertTrue(JsonUtil.asInt(commObj.get("totalPlayers"), 0) >= 80, "Leaderboard has at least 80 players");
+            assertTrue(commRes.body().contains("\"Asish\"") && commRes.body().contains("\"Arya\"")
+                    && commRes.body().contains("\"Bersin\"") && commRes.body().contains("\"Thirukarthikeyan\""),
+                    "Leaderboard includes Asish, Arya, Bersin, and Thirukarthikeyan");
+            assertTrue(JsonUtil.asList(commObj.get("ratings")).size() >= 40, "Seeded ratings populated");
+            int prevRatings = JsonUtil.asInt(JsonUtil.asMap(commObj.get("ratingsSummary")).get("total"), 0);
+
+            HttpResponse<String> rateRes = postJson(client, baseUrl + "/api/ratings", JsonUtil.mapOf(
+                    "name", "Karthik Subramanian", "stars", 5, "comment", "Super smooth game!"));
+            assertEquals(200, rateRes.statusCode(), "POST /api/ratings -> 200");
+            Map<String, Object> rateObj = JsonUtil.parseObject(rateRes.body());
+            assertTrue(JsonUtil.asBool(rateObj.get("ok"), false), "Submitting rating succeeds");
+            assertEquals(prevRatings + 1, JsonUtil.asInt(JsonUtil.asMap(rateObj.get("ratingsSummary")).get("total"), 0), "Total ratings incremented");
 
             // Dashboard & CSV/JSON Exports
             HttpResponse<String> dashRes = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/dashboard?sessionId=" + sid)).GET().build(), HttpResponse.BodyHandlers.ofString());

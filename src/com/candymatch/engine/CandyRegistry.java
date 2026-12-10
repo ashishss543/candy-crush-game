@@ -47,8 +47,8 @@ public final class CandyRegistry {
     );
 
     private static final List<Formula> BUILTIN_FORMULAS = List.of(
-            new Formula("syn_ruby", "Ruby Candy", "🔻", List.of("red", "red"), 100, true),
-            new Formula("syn_amethyst", "Amethyst Orb", "🔮", List.of("purple", "purple"), 120, true),
+            new Formula("syn_ruby", "Ruby Candy", "🔻", List.of("red", "red", "orange"), 130, true),
+            new Formula("syn_amethyst", "Amethyst Orb", "🔮", List.of("purple", "purple", "blue"), 140, true),
             new Formula("syn_star", "Super Star", "⭐", List.of("yellow", "red", "syn_ruby"), 150, true)
     );
 
@@ -69,6 +69,7 @@ public final class CandyRegistry {
     private final List<GameRule> allRules = new ArrayList<>();
     private final Map<Integer, Integer> clearedLevels = new LinkedHashMap<>();
     private final List<Map<String, Object>> history = new ArrayList<>();
+    private final List<Map<String, Object>> userRatings = new ArrayList<>();
     private boolean soundEnabled = true;
 
     public CandyRegistry(Path storePath) {
@@ -179,6 +180,22 @@ public final class CandyRegistry {
         saveStore();
     }
 
+    public synchronized List<Map<String, Object>> getUserRatings() {
+        List<Map<String, Object>> copy = new ArrayList<>();
+        for (Map<String, Object> r : userRatings) {
+            copy.add(new LinkedHashMap<>(r));
+        }
+        return copy;
+    }
+
+    public synchronized void addUserRating(Map<String, Object> rating) {
+        userRatings.add(0, new LinkedHashMap<>(rating));
+        while (userRatings.size() > 200) {
+            userRatings.remove(userRatings.size() - 1);
+        }
+        saveStore();
+    }
+
     private void loadStore() {
         if (storePath == null || !Files.exists(storePath)) return;
         try {
@@ -238,6 +255,13 @@ public final class CandyRegistry {
                     history.add(new LinkedHashMap<>(row));
                 }
             }
+
+            for (Object item : JsonUtil.asList(data.get("userRatings"))) {
+                Map<String, Object> row = JsonUtil.asMap(item);
+                if (!row.isEmpty()) {
+                    userRatings.add(new LinkedHashMap<>(row));
+                }
+            }
         } catch (Exception e) {
             System.err.println("Warning: could not load store from " + storePath + ": " + e.getMessage());
         }
@@ -266,6 +290,7 @@ public final class CandyRegistry {
             }
             data.put("cleared", cl);
             data.put("history", history);
+            data.put("userRatings", userRatings);
 
             String json = JsonUtil.stringifyPretty(data);
             Path tmp = storePath.resolveSibling(storePath.getFileName().toString() + ".tmp");

@@ -66,7 +66,7 @@ public final class AiEngine {
     public String stratLabel(GameSession session) {
         AiLearnState s = session.learn;
         int total = s.synthN2 + s.synthN + s.pair + s.std + s.striped + s.bomb + s.cascade;
-        if (total == 0) return "Observing Player...";
+        if (total == 0) return "Watching playstyle...";
         int synth = s.synthN2 + s.synthN;
         if (synth >= 2 && synth * 4 >= total) {
             return s.synthN2 >= s.synthN ? "Synthesis Pair Combination" : "Synthesis Chain Combination";
@@ -140,7 +140,7 @@ public final class AiEngine {
         int sigs = session.learn.sigs.size();
         m.put("level", lvl);
         m.put("swapsLearned", sigs);
-        m.put("levelLabel", "Level " + lvl + " (" + sigs + " Swaps Learned)");
+        m.put("levelLabel", "Level " + lvl + " (" + sigs + " moves studied)");
         return m;
     }
 }

@@ -42,6 +42,10 @@ public final class WorthEvaluator {
             ok = false;
             reasons.add("A synthesis formula needs at least 2 ingredients.");
         } else {
+            if (ing.size() == 2 && Objects.equals(ing.get(0), ing.get(1))) {
+                ok = false;
+                reasons.add("Two identical candies cannot burst as a recipe — use 3+ candies or different ingredients.");
+            }
             for (String cid : ing) {
                 if (registry.getCandy(cid) == null) {
                     ok = false;
@@ -216,7 +220,7 @@ public final class WorthEvaluator {
                     .filter(x -> x.id().equals(id)).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Rule not found: " + id));
             WorthResult v = worthRule(r.name(), r.trigger().kind(), r.trigger().n(), r.reward().kind(), r.reward().value(), r.id());
-            out.put("heading", "📜 " + r.name());
+            out.put("heading", r.name());
             out.put("detail", describeRulePlain(r));
             out.put("verdict", v.toMap());
             return out;

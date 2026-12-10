@@ -35,13 +35,13 @@ public final class RuleEngine {
 
             if ("points".equals(rule.reward().kind())) {
                 bonus += rule.reward().value();
-                String msg = "📜 Rule “" + rule.name() + "”: +" + rule.reward().value() + " pts";
+                String msg = "Bonus rule “" + rule.name() + "”: +" + rule.reward().value() + " pts";
                 session.addLog(msg);
                 stepLogs.add(msg);
             } else if ("player".equals(actor)) {
                 int v = rule.reward().value();
                 session.movesLeft += v;
-                String msg = "📜 Rule “" + rule.name() + "”: +" + v + " move" + (v > 1 ? "s" : "");
+                String msg = "Bonus rule “" + rule.name() + "”: +" + v + " move" + (v > 1 ? "s" : "");
                 session.addLog(msg);
                 stepLogs.add(msg);
             }

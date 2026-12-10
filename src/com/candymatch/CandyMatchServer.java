@@ -207,6 +207,18 @@ public final class CandyMatchServer {
             sendJson(ex, 200, gameService.addRule(sid, name, trigKind, trigCandy, trigN, rewKind, rewVal));
             return;
         }
+        if ("GET".equals(method) && "/api/community".equals(path)) {
+            sendJson(ex, 200, gameService.getCommunityData());
+            return;
+        }
+        if ("POST".equals(method) && "/api/ratings".equals(path)) {
+            Map<String, Object> body = readJsonBody(ex);
+            String name = JsonUtil.asString(body.get("name"), "Player1");
+            int stars = JsonUtil.asInt(body.get("stars"), 5);
+            String comment = JsonUtil.asString(body.get("comment"), "");
+            sendJson(ex, 200, gameService.submitRating(name, stars, comment));
+            return;
+        }
         if ("GET".equals(method) && "/api/dashboard".equals(path)) {
             sendJson(ex, 200, gameService.getDashboard(query.get("sessionId")));
             return;

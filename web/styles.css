@@ -67,6 +67,15 @@ button{cursor:pointer}
 .candy.s-h::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#ffffffaa 0 3px,transparent 3px 9px);mix-blend-mode:overlay}
 .candy.s-v::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#ffffffaa 0 3px,transparent 3px 9px);mix-blend-mode:overlay}
 .candy.bomb{background:conic-gradient(#ff3b6b,#ffb000,#f3ff3b,#3bff7a,#3bc8ff,#8a3bff,#ff3b6b);border-color:#fff}
+.cell.synth-cell{background:radial-gradient(circle at 50% 50%,rgba(0,229,255,.24),rgba(255,210,31,.08) 58%,transparent 75%),#1b1230}
+.cell.alt.synth-cell{background:radial-gradient(circle at 50% 50%,rgba(0,229,255,.24),rgba(255,210,31,.08) 58%,transparent 75%),#150e27}
+.cell.synth-cell::after{content:"✦";position:absolute;top:2px;right:4px;font-size:clamp(9px,1.5vw,13px);color:var(--cyan);text-shadow:0 0 6px var(--cyan),0 0 10px var(--gold);pointer-events:none;z-index:2;animation:sparklePulse 1.4s ease-in-out infinite alternate}
+.candy.synth{border:2.5px solid #8ef8ff;box-shadow:0 0 0 2px rgba(0,229,255,.7),0 0 14px var(--cyan),0 0 24px color-mix(in srgb,var(--cc) 75%,var(--gold)),inset 0 0 10px rgba(255,255,255,.55);animation:synthGlow 1.5s ease-in-out infinite alternate}
+@keyframes synthGlow{
+  0%{box-shadow:0 0 0 2px rgba(0,229,255,.65),0 0 10px var(--cyan),0 0 18px var(--cc),inset 0 0 8px rgba(255,255,255,.45);filter:brightness(1.05)}
+  100%{box-shadow:0 0 0 3px #c6fdff,0 0 18px var(--cyan),0 0 30px var(--gold),inset 0 0 14px rgba(255,255,255,.75);filter:brightness(1.22)}
+}
+@keyframes sparklePulse{from{opacity:.55;transform:scale(.85) rotate(0deg)}to{opacity:1;transform:scale(1.18) rotate(25deg)}}
 .cell.sel .candy{transform:scale(1.14);box-shadow:0 0 0 3px #fff,0 0 18px #fff9}
 .cell.hint .candy{animation:hint .7s ease-in-out infinite alternate}
 @keyframes hint{from{box-shadow:0 0 0 2px var(--gold),0 0 6px var(--gold)}to{box-shadow:0 0 0 4px var(--gold),0 0 24px var(--gold);transform:scale(1.1)}}
@@ -78,6 +87,8 @@ button{cursor:pointer}
 @keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 .candy.born{animation:born .35s cubic-bezier(.3,1.6,.5,1)}
 @keyframes born{from{transform:scale(0)}to{transform:scale(1)}}
+.candy.synth.born{animation:born .4s cubic-bezier(.3,1.6,.5,1),synthGlow 1.5s ease-in-out .4s infinite alternate}
+.candy.synth.fall{animation:fall .3s cubic-bezier(.3,.8,.4,1),synthGlow 1.5s ease-in-out .3s infinite alternate}
 .floaty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);pointer-events:none;font-weight:700;font-size:clamp(22px,5vw,38px);color:var(--gold);text-shadow:0 3px 0 #7a3c00,0 0 20px #ffa600;animation:floaty 1s ease-out forwards;z-index:5;white-space:nowrap}
 @keyframes floaty{from{opacity:1;transform:translate(-50%,-30%) scale(.8)}to{opacity:0;transform:translate(-50%,-140%) scale(1.15)}}
 .foot{text-align:center;color:var(--mute);font-size:.78rem;padding:2px}
@@ -92,6 +103,7 @@ button{cursor:pointer}
 .ccard{background:#120b24;border:1px solid var(--line);border-radius:10px;padding:6px 2px;text-align:center;font-size:.72rem;line-height:1.15}
 .ccard .ic{font-size:1.4rem;display:block}
 .ccard em{display:block;color:var(--gold);font-style:normal;font-size:.7rem}
+.ccard.synth{border-color:rgba(0,229,255,.65);box-shadow:0 0 10px rgba(0,229,255,.28),inset 0 0 12px rgba(0,229,255,.12);background:radial-gradient(circle at 50% 25%,rgba(0,229,255,.16),#120b24 72%)}
 .ccard.on,.entry.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
 .entry{background:#120b24;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:.78rem;line-height:1.4;width:100%;text-align:left}
 .entry b{color:var(--gold)}

@@ -25,10 +25,16 @@ public final class CandyMatchServer {
 
     private final GameService gameService;
     private final Path webDir;
+    private final String host;
     private final int port;
     private HttpServer server;
 
     public CandyMatchServer(int port, Path webDir, Path storePath) {
+        this("0.0.0.0", port, webDir, storePath);
+    }
+
+    public CandyMatchServer(String host, int port, Path webDir, Path storePath) {
+        this.host = (host == null || host.isBlank()) ? "0.0.0.0" : host.trim();
         this.port = port;
         this.webDir = webDir;
         CandyRegistry registry = new CandyRegistry(storePath);
@@ -36,12 +42,13 @@ public final class CandyMatchServer {
     }
 
     public void start() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
         server.createContext("/", this::handleRequest);
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         System.out.println("============================================================");
-        System.out.println("  CANDY MATCH SAGA (Java Engine) is running on localhost!");
+        System.out.println("  CANDY MATCH SAGA (Java Engine) is running!");
+        System.out.println("  Listening on:    http://" + host + ":" + getPort());
         System.out.println("  Open in browser: http://localhost:" + getPort());
         System.out.println("============================================================");
     }
@@ -91,8 +98,14 @@ public final class CandyMatchServer {
             return;
         }
 
-        if ("GET".equals(method) && "/api/health".equals(path)) {
-            sendJson(ex, 200, JsonUtil.mapOf("status", "ok", "engine", "Java " + System.getProperty("java.version"), "port", getPort()));
+        if (("GET".equals(method) || "HEAD".equals(method)) && "/api/health".equals(path)) {
+            if ("HEAD".equals(method)) {
+                addNoCacheHeaders(ex.getResponseHeaders());
+                ex.sendResponseHeaders(200, -1);
+                ex.close();
+            } else {
+                sendJson(ex, 200, JsonUtil.mapOf("status", "ok", "engine", "Java " + System.getProperty("java.version"), "port", getPort()));
+            }
             return;
         }
         if ("GET".equals(method) && "/api/config".equals(path)) {
@@ -327,10 +340,14 @@ public final class CandyMatchServer {
         if (args.length > 0) {
             port = Integer.parseInt(args[0].trim());
         }
+        String host = System.getenv("HOST");
+        if (host == null || host.isBlank()) {
+            host = "0.0.0.0";
+        }
         Path root = Paths.get("").toAbsolutePath();
         Path webDir = root.resolve("web");
         Path storePath = root.resolve("data").resolve("store.json");
-        CandyMatchServer srv = new CandyMatchServer(port, webDir, storePath);
+        CandyMatchServer srv = new CandyMatchServer(host, port, webDir, storePath);
         srv.start();
     }
 }

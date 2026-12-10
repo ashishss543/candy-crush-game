@@ -65,19 +65,24 @@ function renderBoard(grid, o = {}) {
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
     const x = grid[r][c], k = r * C + c;
     let inner = '';
+    let isSynth = false;
     if (x) {
-      const cd = CFG.candies[x.t] || CFG.candies.red || { color: '#e8334a', icon: '🍓' };
+      const cd = CFG.candies[x.t] || CFG.candies.red || { color: '#e8334a', icon: '🍓', base: true, name: 'Candy', pts: 30 };
+      isSynth = !cd.base && x.t !== 'bomb';
       const cls = ['candy'];
       if (x.t === 'bomb') cls.push('bomb');
+      if (isSynth) cls.push('synth');
       if (x.s) cls.push('s-' + x.s);
       if (pop.has(k)) cls.push('pop');
       else if (shake.has(k)) cls.push('shake');
       else if (born.has(k)) cls.push('born');
       else if (fall && fall[r][c]) cls.push('fall');
-      inner = `<div class="${cls.join(' ')}" style="--cc:${cd.color};${fall && fall[r][c] ? '--f:' + fall[r][c] : ''}">${cd.icon}</div>`;
+      const tip = `${cd.name}${isSynth ? ' ✦ Synthesized' : ''} (${cd.pts} pts)`;
+      inner = `<div class="${cls.join(' ')}" title="${esc(tip)}" style="--cc:${cd.color};${fall && fall[r][c] ? '--f:' + fall[r][c] : ''}">${cd.icon}</div>`;
     }
     const cc = ['cell'];
     if ((r + c) % 2) cc.push('alt');
+    if (isSynth) cc.push('synth-cell');
     if (sel && sel[0] === r && sel[1] === c) cc.push('sel');
     if (hint && hint.some(p => p[0] === r && p[1] === c)) cc.push('hint');
     h += `<div class="${cc.join(' ')}" data-r="${r}" data-c="${c}">${inner}</div>`;
@@ -410,7 +415,7 @@ function renderBook() {
   if (bookTab === 'candies') {
     const list = Object.values(CFG.candies).filter(c => !c.hidden && (!q || c.name.toLowerCase().includes(q)));
     el.innerHTML = `<div class="cgrid">${list.map(c =>
-      `<button class="ccard ${selectedBook && selectedBook.type === 'candy' && selectedBook.id === c.id ? 'on' : ''}" data-id="${esc(c.id)}"><span class="ic">${c.icon}</span>${esc(c.name)}<em>${c.pts} pts</em></button>`
+      `<button class="ccard ${!c.base ? 'synth' : ''} ${selectedBook && selectedBook.type === 'candy' && selectedBook.id === c.id ? 'on' : ''}" data-id="${esc(c.id)}"><span class="ic">${c.icon}</span>${esc(c.name)}<em>${c.pts} pts</em></button>`
     ).join('') || '<p>No candies match.</p>'}</div>`;
     el.querySelectorAll('.ccard').forEach(b => b.onclick = () => {
       selectedBook = { type: 'candy', id: b.dataset.id };

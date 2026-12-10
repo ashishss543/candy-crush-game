@@ -118,16 +118,24 @@ public final class CommunityService {
     }
 
     public synchronized Map<String, Object> getCommunityData() {
-        // Merge seeded 80 players + any real players from session history
-        List<Map<String, Object>> merged = new ArrayList<>(seededPlayers.size() + 16);
-        Set<String> seenNames = new HashSet<>();
+        // Track highest live score per real player from session history
+        Map<String, Map<String, Object>> bestByName = new LinkedHashMap<>();
+
+        for (Map<String, Object> p : seededPlayers) {
+            String key = JsonUtil.asString(p.get("name"), "").toLowerCase(Locale.ROOT);
+            bestByName.put(key, new LinkedHashMap<>(p));
+        }
 
         for (Map<String, Object> h : registry.getHistory()) {
             String pname = JsonUtil.asString(h.get("PlayerID"), "").trim();
             int score = JsonUtil.asInt(h.get("PlayerScore"), 0);
             int level = JsonUtil.asInt(h.get("Level"), 1);
             String mode = "PLAYER_VS_AI".equals(h.get("Mode")) ? "Player vs Computer" : "Solo Play";
-            if (!pname.isEmpty() && score > 0 && seenNames.add(pname.toLowerCase(Locale.ROOT))) {
+            if (pname.isEmpty() || score <= 0) continue;
+
+            String key = pname.toLowerCase(Locale.ROOT);
+            Map<String, Object> existing = bestByName.get(key);
+            if (existing == null || score > JsonUtil.asInt(existing.get("score"), 0)) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("name", pname);
                 row.put("score", score);
@@ -135,17 +143,11 @@ public final class CommunityService {
                 row.put("mode", mode);
                 row.put("played", "Just now");
                 row.put("live", true);
-                merged.add(row);
+                bestByName.put(key, row);
             }
         }
 
-        for (Map<String, Object> p : seededPlayers) {
-            String n = JsonUtil.asString(p.get("name"), "");
-            if (seenNames.add(n.toLowerCase(Locale.ROOT))) {
-                merged.add(new LinkedHashMap<>(p));
-            }
-        }
-
+        List<Map<String, Object>> merged = new ArrayList<>(bestByName.values());
         merged.sort((a, b) -> Integer.compare(
                 JsonUtil.asInt(b.get("score"), 0),
                 JsonUtil.asInt(a.get("score"), 0)
